@@ -117,21 +117,31 @@ function NumpadShortcuts.consolidateGlobal()
   prune_protection(all_windows)
 
   -- Without per-monitor workspaces, all monitors share one set of ten.
-  local bases = { 0 }
-  if per_monitor() then
-    bases = {}
-    for _, monitor in ipairs(hl.get_monitors()) do
-      if not monitor.is_mirror then bases[#bases + 1] = base_of(monitor) end
-    end
-  end
-
-  local moved = 0
-  for _, base in ipairs(bases) do
+  if not per_monitor() then
     local windows = {}
     for _, window in ipairs(all_windows) do
-      if eligible(window, base) then table.insert(windows, window) end
+      if eligible(window, 0) then table.insert(windows, window) end
     end
-    moved = moved + consolidate(windows, base)
+    report(consolidate(windows, 0))
+    return
+  end
+
+  -- Each monitor tidies its own set, leaving alone any of its workspaces shown
+  -- on another monitor and the windows on them, so no window changes screens.
+  local workspaces = hl.get_workspaces()
+  local moved = 0
+  for _, monitor in ipairs(hl.get_monitors()) do
+    if not monitor.is_mirror then
+      local base = base_of(monitor)
+      local blocked, windows = {}, {}
+      for _, workspace in ipairs(workspaces) do
+        if not same_monitor(workspace.monitor, monitor) then blocked[workspace.id] = true end
+      end
+      for _, window in ipairs(all_windows) do
+        if same_monitor(window.monitor, monitor) and eligible(window, base) then table.insert(windows, window) end
+      end
+      moved = moved + consolidate(windows, base, blocked)
+    end
   end
   report(moved)
 end

@@ -180,6 +180,14 @@ fixture({
 })
 NumpadShortcuts.consolidateGlobal()
 assert_moves({ { "0xl25", 21, false } })
+-- A workspace of the LG's set shown on the ASUS is neither filled nor emptied.
+fixture({
+  blocks = blocks, monitors = { asus, lg },
+  workspaces = { { id = 23, monitor = asus }, { id = 21, monitor = asus }, { id = 25, monitor = lg } },
+  windows = { win("0xguest", 23, asus), win("0xl25", 25, lg) },
+})
+NumpadShortcuts.consolidateGlobal()
+assert_moves({ { "0xl25", 22, false } })
 o = nil
 
 print("window-actions tests: PASS")
