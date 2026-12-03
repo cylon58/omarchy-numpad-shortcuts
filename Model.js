@@ -110,9 +110,11 @@ function applyScript(pluginLuaPath, guideLauncherPath) {
     var keys = bindingKeys(binding);
     commands.push("hl.unbind(\"" + keys + "\")");
     if (binding.dispatcher === "workspace") {
-      commands.push("hl.bind(\"" + keys + "\", hl.dsp.focus({ workspace = \"" + binding.argument + "\" }), { description = \"" + binding.description + "\" })");
+      // Omarchy gives each monitor its own workspaces 1-10 (o.workspaces); use them so the
+      // keypad acts on the focused monitor, falling back to global numbers on older Omarchy.
+      commands.push("hl.bind(\"" + keys + "\", (o and o.workspaces and o.workspaces.focus(" + binding.argument + ") or hl.dsp.focus({ workspace = \"" + binding.argument + "\" })), { description = \"" + binding.description + "\" })");
     } else if (binding.dispatcher === "move") {
-      commands.push("hl.bind(\"" + keys + "\", hl.dsp.window.move({ workspace = \"" + binding.argument + "\" }), { description = \"" + binding.description + "\" })");
+      commands.push("hl.bind(\"" + keys + "\", (o and o.workspaces and o.workspaces.move_window(" + binding.argument + ") or hl.dsp.window.move({ workspace = \"" + binding.argument + "\" })), { description = \"" + binding.description + "\" })");
     } else if (binding.dispatcher === "exec") {
       commands.push("hl.bind(\"" + keys + "\", hl.dsp.exec_cmd(\"" + binding.argument + "\"), { description = \"" + binding.description + "\" })");
     } else if (binding.dispatcher === "guide") {

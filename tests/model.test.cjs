@@ -81,8 +81,8 @@ for (const modulePath of ["/tmp/WindowActions.lua", "C:\\plugin's.lua", '/tmp/do
   assert.equal(evaluated.status, 0, `generated Lua parses module paths: ${evaluated.stderr}`);
   assert.equal(evaluated.stdout, modulePath, "dofile receives the literal module path unchanged");
 }
-assert.match(script, /hl\.unbind\("SUPER \+ KP_1"\)\nhl\.bind\("SUPER \+ KP_1", hl\.dsp\.focus\(\{ workspace = "1" \}\), \{ description = "Switch to workspace 1" \}\)/);
-assert.match(script, /hl\.bind\("SUPER \+ SHIFT \+ KP_1", hl\.dsp\.window\.move\(\{ workspace = "1" \}\), \{ description = "Move window to workspace 1" \}\)/, "ordinary movement retains Omarchy's normal default follow behavior");
+assert.match(script, /hl\.unbind\("SUPER \+ KP_1"\)\nhl\.bind\("SUPER \+ KP_1", \(o and o\.workspaces and o\.workspaces\.focus\(1\) or hl\.dsp\.focus\(\{ workspace = "1" \}\)\), \{ description = "Switch to workspace 1" \}\)/);
+assert.match(script, /hl\.bind\("SUPER \+ SHIFT \+ KP_1", \(o and o\.workspaces and o\.workspaces\.move_window\(1\) or hl\.dsp\.window\.move\(\{ workspace = "1" \}\)\), \{ description = "Move window to workspace 1" \}\)/, "ordinary movement retains Omarchy's normal default follow behavior");
 assert.match(script, /hl\.bind\("SUPER \+ CTRL \+ KP_Divide", hl\.dsp\.exec_cmd\("\/tmp\/open-guide"\), \{ description = "Open Numpad Shortcuts guide" \}\)/, "the guide binding runs only the launcher path supplied by QML");
 assert.equal(Model.cleanupScript().split("\n").length, 45, "cleanup covers every dynamically added shortcut");
 
