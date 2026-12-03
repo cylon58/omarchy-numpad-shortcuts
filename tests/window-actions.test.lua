@@ -25,6 +25,7 @@ local function fixture(state)
     get_windows = function() return state.windows or {} end,
     get_workspaces = function() return workspaces end,
     get_active_monitor = function() return state.active_monitor end,
+    get_monitors = function() return state.monitors or {} end,
     dispatch = function(dispatcher)
       table.insert(dispatches, dispatcher)
       if dispatcher.kind == "move" then table.insert(moves, dispatcher.options) end
@@ -38,6 +39,12 @@ local function fixture(state)
       create = function(options) table.insert(notifications, options.text) end,
     },
   }
+
+  -- Omarchy's per-monitor workspaces: each monitor owns ids block * 10 + 1 to + 10.
+  o = nil
+  if state.blocks then
+    o = { workspaces = { workspace_id = function(monitor, slot) return state.blocks[monitor.name] * 10 + slot end } }
+  end
 
   dofile(module_path)
   if state.protected then
@@ -135,5 +142,52 @@ fixture({ active = win("0xsession", 4, a), windows = { win("0xsession", 4, a) } 
 NumpadShortcuts.toggleProtection()
 dofile(module_path)
 assert_equal(NumpadShortcuts.protected["0xsession"], true, "protection should survive a normal reapply")
+
+-- Per-monitor workspaces: the ASUS owns 1-10 and the LG 21-30.
+local asus, lg = { id = 1, name = "DP-4" }, { id = 0, name = "HDMI-A-2" }
+local blocks = { ["DP-4"] = 0, ["HDMI-A-2"] = 2 }
+
+fixture({
+  blocks = blocks, monitors = { asus, lg },
+  windows = { win("0xa3", 3, asus), win("0xl23", 23, lg), win("0xl25", 25, lg) },
+})
+NumpadShortcuts.consolidateGlobal()
+assert_moves({ { "0xa3", 1, false }, { "0xl23", 21, false }, { "0xl25", 22, false } })
+assert_equal(notifications[1], "Consolidated 3 window(s)")
+
+-- A fresh monitor object from each query still counts as the same monitor.
+fixture({
+  blocks = blocks, monitors = { asus, lg },
+  active_monitor = { id = 0, name = "HDMI-A-2" },
+  windows = { win("0xa3", 3, asus), win("0xl24", 24, { id = 0, name = "HDMI-A-2" }) },
+})
+NumpadShortcuts.consolidateFocusedMonitor()
+assert_moves({ { "0xl24", 21, false } })
+
+fixture({
+  blocks = blocks, monitors = { asus, lg },
+  active_monitor = lg,
+  windows = { win("0xl21", 21, lg), win("0xl22", 22, lg) },
+})
+NumpadShortcuts.consolidateFocusedMonitor()
+assert_moves({})
+assert_equal(notifications[1], "Workspaces are already compact")
+
+fixture({
+  blocks = blocks, monitors = { asus, lg },
+  protected = { ["0xpin"] = true },
+  windows = { win("0xpin", 22, lg), win("0xl25", 25, lg) },
+})
+NumpadShortcuts.consolidateGlobal()
+assert_moves({ { "0xl25", 21, false } })
+-- A workspace of the LG's set shown on the ASUS is neither filled nor emptied.
+fixture({
+  blocks = blocks, monitors = { asus, lg },
+  workspaces = { { id = 23, monitor = asus }, { id = 21, monitor = asus }, { id = 25, monitor = lg } },
+  windows = { win("0xguest", 23, asus), win("0xl25", 25, lg) },
+})
+NumpadShortcuts.consolidateGlobal()
+assert_moves({ { "0xl25", 22, false } })
+o = nil
 
 print("window-actions tests: PASS")
