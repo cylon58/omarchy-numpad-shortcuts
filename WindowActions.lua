@@ -9,10 +9,30 @@ local function move(window, workspace)
   hl.dispatch(hl.dsp.window.move({ window = window, workspace = workspace, follow = false }))
 end
 
-local function eligible(window)
+-- Omarchy gives each monitor its own workspaces 1-10, held as a block of ids
+-- (block * 10 + 1 to block * 10 + 10; see Omarchy's monitor-workspaces.lua).
+-- Without that every monitor shares ids 1-10, so the base is 0.
+-- Hyprland hands out a fresh monitor object on each query, so compare names.
+local function same_monitor(left, right)
+  return left ~= nil and right ~= nil and left.name == right.name
+end
+
+local function per_monitor()
+  return o and o.workspaces and o.workspaces.workspace_id and true or false
+end
+
+local function base_of(monitor)
+  if monitor and per_monitor() then
+    return o.workspaces.workspace_id(monitor, 1) - 1
+  end
+  return 0
+end
+
+local function eligible(window, base)
+  base = base or 0
   local workspace = window.workspace
   local id = workspace and workspace.id
-  return workspace and not workspace.special and type(id) == "number" and id % 1 == 0 and id >= 1 and id <= 10
+  return workspace and not workspace.special and type(id) == "number" and id % 1 == 0 and id > base and id <= base + 10
 end
 
 local function prune_protection(windows)
@@ -23,7 +43,9 @@ local function prune_protection(windows)
   end
 end
 
-local function consolidate(windows, blocked)
+-- Slide each group of windows down to the lowest blank workspace of the ten
+-- starting after `base`. Returns how many windows moved.
+local function consolidate(windows, base, blocked)
   local by_source = {}
   blocked = blocked or {}
 
@@ -35,7 +57,7 @@ local function consolidate(windows, blocked)
   end
 
   local moved = 0
-  for source = 1, 10 do
+  for source = base + 1, base + 10 do
     local group = {}
     for _, window in ipairs(by_source[source] or {}) do
       if not NumpadShortcuts.protected[window.address] then table.insert(group, window) end
@@ -43,7 +65,7 @@ local function consolidate(windows, blocked)
 
     if #group > 0 then
       local target
-      for candidate = 1, source - 1 do
+      for candidate = base + 1, source - 1 do
         if not blocked[candidate] then
           target = candidate
           break
@@ -62,6 +84,10 @@ local function consolidate(windows, blocked)
     end
   end
 
+  return moved
+end
+
+local function report(moved)
   if moved == 0 then
     notify("Workspaces are already compact")
   else
@@ -89,11 +115,25 @@ end
 function NumpadShortcuts.consolidateGlobal()
   local all_windows = hl.get_windows()
   prune_protection(all_windows)
-  local windows = {}
-  for _, window in ipairs(all_windows) do
-    if eligible(window) then table.insert(windows, window) end
+
+  -- Without per-monitor workspaces, all monitors share one set of ten.
+  local bases = { 0 }
+  if per_monitor() then
+    bases = {}
+    for _, monitor in ipairs(hl.get_monitors()) do
+      if not monitor.is_mirror then bases[#bases + 1] = base_of(monitor) end
+    end
   end
-  consolidate(windows)
+
+  local moved = 0
+  for _, base in ipairs(bases) do
+    local windows = {}
+    for _, window in ipairs(all_windows) do
+      if eligible(window, base) then table.insert(windows, window) end
+    end
+    moved = moved + consolidate(windows, base)
+  end
+  report(moved)
 end
 
 function NumpadShortcuts.consolidateFocusedMonitor()
@@ -105,12 +145,16 @@ function NumpadShortcuts.consolidateFocusedMonitor()
 
   local all_windows = hl.get_windows()
   prune_protection(all_windows)
+  local base = base_of(active_monitor)
   local blocked, windows = {}, {}
+
+  -- A workspace shown on another monitor is not this one's to fill.
   for _, workspace in ipairs(hl.get_workspaces()) do
-    if workspace.monitor ~= active_monitor then blocked[workspace.id] = true end
+    if not same_monitor(workspace.monitor, active_monitor) then blocked[workspace.id] = true end
   end
+
   for _, window in ipairs(all_windows) do
-    if window.monitor == active_monitor and eligible(window) then table.insert(windows, window) end
+    if same_monitor(window.monitor, active_monitor) and eligible(window, base) then table.insert(windows, window) end
   end
-  consolidate(windows, blocked)
+  report(consolidate(windows, base, blocked))
 end
